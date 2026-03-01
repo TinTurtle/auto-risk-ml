@@ -1,0 +1,48 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./outputs:/app/outputs
+      - ./db:/app/db
+      - ./configs:/app/configs
+      - ./dataset:/app/dataset
+    env_file: .env
+    environment:
+      - PYTHONPATH=/app
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    volumes:
+      - ./data:/app/data
+      - ./outputs:/app/outputs
+      - ./db:/app/db
+      - ./configs:/app/configs
+      - ./dataset:/app/dataset
+      - ./mlruns:/app/mlruns
+    env_file: .env
+    environment:
+      - PYTHONPATH=/app
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+
+  # mlflow:
+  #   image: ghcr.io/mlflow/mlflow:latest
+  #   command: mlflow server --host 0.0.0.0 --backend-store-uri sqlite:///mlflow.db
+  #   ports:
+  #     - "5000:5000"
+  #   volumes:
+  #     - ./mlruns:/mlruns

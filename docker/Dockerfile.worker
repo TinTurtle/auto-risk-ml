@@ -1,0 +1,8 @@
+FROM python:3.11-slim
+WORKDIR /app
+ENV PYTHONPATH=/app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+# Run drift / retrain / pipeline via: python scripts/run_drift_check.py etc.
+CMD ["python", "-c", "print('Worker ready; use: python scripts/run_drift_check.py')"]

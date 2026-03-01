@@ -1,0 +1,47 @@
+# Credit Risk ML Pipeline — single source for tuneable parameters.
+# Preprocessing logic MUST match notebooks/test.ipynb (do not change feature lists here).
+
+model:
+  target_col: "RiskScore"
+  random_state: 42
+  test_size: 0.2
+  improvement_margin: 0.0  # min RMSE decrease to promote new model (e.g. 0.01)
+  # Baseline LightGBM params (must match test.ipynb)
+  lgb:
+    objective: "regression"
+    metric: "rmse"
+    n_estimators: 200
+    learning_rate: 0.05
+    num_leaves: 31
+    max_depth: 6
+    subsample: 0.8
+    colsample_bytree: 0.8
+    verbose: -1
+  checkpoint_dir: "outputs/checkpoints"
+  production_checkpoint: "outputs/checkpoints/lightgbm_v0.pkl"
+
+drift:
+  psi_threshold: 0.2
+  window_size: 500
+  min_samples_before_drift: 100
+  window_confirmations: 3
+  critical_features: []  # empty = use all features for max PSI
+
+paths:
+  train_csv: "data/train.csv"
+  otv_csv: "data/otv.csv"
+  live_unlabeled_csv: "data/live_unlabeled.csv"
+  loan_csv: "dataset/Loan.csv"
+  preprocessors_dir: "."  # project root: one_hot_encoder.pkl, ordinal_encoder.pkl, standardscaler.pkl
+
+mlflow:
+  experiment_name: "credit_risk"
+  model_name: "credit_risk_lgb"
+  tracking_uri: "mlruns"
+
+api:
+  host: "0.0.0.0"
+  port: 8000
+
+db:
+  url: "sqlite:///db/app.db"

@@ -1,0 +1,62 @@
+"""Pydantic models for API request/response. Feature set must match baseline (notebooks/test.ipynb)."""
+from typing import Optional
+from pydantic import BaseModel
+
+
+class PredictRequest(BaseModel):
+    """All 33 baseline features (same order as baseline)."""
+    Age: float
+    AnnualIncome: float
+    CreditScore: float
+    Experience: float
+    LoanAmount: float
+    LoanDuration: float
+    NumberOfDependents: float
+    MonthlyDebtPayments: float
+    CreditCardUtilizationRate: float
+    NumberOfOpenCreditLines: float
+    NumberOfCreditInquiries: float
+    DebtToIncomeRatio: float
+    LengthOfCreditHistory: float
+    SavingsAccountBalance: float
+    CheckingAccountBalance: float
+    TotalAssets: float
+    TotalLiabilities: float
+    MonthlyIncome: float
+    JobTenure: float
+    NetWorth: float
+    BaseInterestRate: float
+    InterestRate: float
+    MonthlyLoanPayment: float
+    TotalDebtToIncomeRatio: float
+    EmploymentStatus: str
+    MaritalStatus: str
+    HomeOwnershipStatus: str
+    LoanPurpose: str
+    EducationLevel: str
+    BankruptcyHistory: str
+    PreviousLoanDefaults: str
+    PaymentHistory: str
+    UtilityBillsPaymentHistory: str
+
+    class Config:
+        extra = "forbid"
+
+
+class PredictResponse(BaseModel):
+    risk_score: float
+    decision: str
+    model_version: Optional[str] = None
+    timestamp: Optional[str] = None
+
+
+class HealthResponse(BaseModel):
+    status: str = "ok"
+    model_version: Optional[str] = None
+
+
+class DriftStatusResponse(BaseModel):
+    max_psi: Optional[float] = None
+    severity: Optional[str] = None
+    window_size: Optional[int] = None
+    created_at: Optional[str] = None
