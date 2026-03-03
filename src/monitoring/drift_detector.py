@@ -38,14 +38,20 @@ def psi_single(reference: np.ndarray, current: np.ndarray, n_bins: int = 10) -> 
     """PSI for a single feature (numeric or categorical)."""
     ref_flat = np.asarray(reference).flatten()
     cur_flat = np.asarray(current).flatten()
-    ref_flat = ref_flat[~np.isnan(ref_flat)]
-    cur_flat = cur_flat[~np.isnan(cur_flat)]
+    # Use pandas NA check to support object/string dtypes
+    ref_flat = ref_flat[~pd.isna(ref_flat)]
+    cur_flat = cur_flat[~pd.isna(cur_flat)]
     if len(ref_flat) == 0 or len(cur_flat) == 0:
         return 0.0
-    edges = _psi_bins(ref_flat, n_bins)
+    numeric = np.issubdtype(ref_flat.dtype, np.number) and np.issubdtype(cur_flat.dtype, np.number)
+    if numeric:
+        edges = _psi_bins(ref_flat, n_bins)
+    else:
+        ref_flat = ref_flat.astype(str)
+        cur_flat = cur_flat.astype(str)
+        edges = np.unique(ref_flat)
     if len(edges) == 0:
         return 0.0
-    numeric = np.issubdtype(ref_flat.dtype, np.number)
     p_ref = _bin_counts(ref_flat, edges, numeric)
     p_cur = _bin_counts(cur_flat, edges, numeric)
     # Align lengths

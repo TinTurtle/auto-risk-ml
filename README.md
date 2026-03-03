@@ -97,10 +97,38 @@ python scripts/make_synthetic_drift.py --input data/train.csv --output data/live
 
 Then run drift (and optionally retrain) using that data or by feeding it into the API to populate the request window.
 
+## Demo: end-to-end sliding-window drift
+
+Use this flow to simulate online traffic, run drift, and trigger retraining if PSI is significant.
+
+1. **Start the API**
+   ```bash
+   uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+   ```
+
+2. **Generate drifted live data** (if you haven't already)
+   ```bash
+   python scripts/make_synthetic_drift.py --input data/train.csv --output data/live_unlabeled.csv --shift-mean 0.5 --n-rows 200
+   ```
+
+3. **Populate the request window** (sends >100 requests to `/predict`)
+   ```bash
+   python scripts/fill_request_window.py --api-url http://localhost:8000/predict --n-requests 120
+   ```
+
+4. **Run the pipeline** (drift → decide → retrain if needed)
+   ```bash
+   python scripts/run_pipeline.py
+   ```
+   The drift summary is written to `outputs/sliding_window_drift.json`. If `max_psi` is above the threshold in `configs/config.yaml`, retraining is triggered automatically.
+
 ## Airflow DAG
 
-- DAG id: `credit_risk_pipeline`.
-- Tasks: `check_drift` → `decide_retrain` → `retrain_model` → `evaluate_and_promote`.
+- **Sliding-window DAG:** `credit_risk_sliding_window`.
+  - Tasks: `fill_request_window` → `run_pipeline`.
+  - Uses `CREDIT_RISK_PROJECT_ROOT` (default `/opt/credit_risk`) and sets `PYTHONPATH` for imports.
+- **Legacy pipeline DAG:** `credit_risk_pipeline`.
+  - Tasks: `check_drift` → `decide_retrain` → `retrain_model` → `evaluate_and_promote`.
 - Set `CREDIT_RISK_PROJECT_ROOT` to the path where the repo is mounted (e.g. `/opt/credit_risk`). Paths and config come from `config.yaml` and env.
 
 ## GitHub Actions

@@ -4,6 +4,7 @@ Entrypoint: drift detection (batch + sliding window). Uses same preprocessing as
 After first 100 samples in DB, uses rolling window from SQLite; else uses CSV batch.
 """
 import sys
+import json
 from pathlib import Path
 
 # Ensure project root on path
@@ -24,6 +25,11 @@ def load_config():
     with open(ROOT / "configs" / "config.yaml") as f:
         return yaml.safe_load(f)
 
+def _write_summary(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(payload, f, indent=2)
+
 
 def main():
     config = load_config()
@@ -33,6 +39,7 @@ def main():
     min_samples = drift_cfg.get("min_samples_before_drift", 100)
     baseline_csv = paths_cfg.get("train_csv", "data/train.csv")
     baseline_path = ROOT / baseline_csv
+    summary_path = ROOT / "outputs" / "sliding_window_drift.json"
 
     if not baseline_path.exists():
         logger.warning("Baseline CSV not found: %s. Using live_unlabeled or skipping.", baseline_path)
@@ -52,6 +59,15 @@ def main():
 
         if request_count < min_samples:
             logger.info("Request count %d < %d; skipping drift (need more data).", request_count, min_samples)
+            _write_summary(
+                summary_path,
+                {
+                    "request_count": request_count,
+                    "max_psi": None,
+                    "severity": "insufficient_data",
+                    "window_size": window_size,
+                },
+            )
             return 0
 
         # Build current window from recent requests (payload JSON -> DataFrame)
@@ -82,6 +98,15 @@ def main():
             psi_threshold=drift_cfg.get("psi_threshold", 0.2),
         )
         logger.info("Drift result: max_psi=%.4f severity=%s", result["max_psi"], result["severity"])
+        _write_summary(
+            summary_path,
+            {
+                "request_count": request_count,
+                "max_psi": result["max_psi"],
+                "severity": result["severity"],
+                "window_size": result["window_size"],
+            },
+        )
 
         dm = DriftMetric(
             window_index=None,
