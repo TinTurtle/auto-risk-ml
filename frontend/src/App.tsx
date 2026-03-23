@@ -1,6 +1,7 @@
 import { CreditForm } from './components/CreditForm'
 import { PredictionCard } from './components/PredictionCard'
 import { DriftStatus } from './components/DriftStatus'
+import { RetrainHistory } from './components/RetrainHistory'
 import { useState } from 'react'
 import type { PredictResponse } from './api/client'
 
@@ -20,6 +21,9 @@ export default function App() {
         </div>
         <div>
           <DriftStatus />
+          <div className="mt-6">
+            <RetrainHistory />
+          </div>
         </div>
       </div>
     </div>

@@ -54,6 +54,19 @@ export interface DriftStatusResponse {
   created_at?: string
 }
 
+export interface RetrainRunResponse {
+  id: number
+  drift_max_psi?: number
+  drift_severity?: string
+  status?: string
+  promoted?: boolean
+  old_checkpoint?: string
+  new_checkpoint?: string
+  metrics?: any
+  error?: string
+  created_at?: string
+}
+
 export async function predict(body: PredictRequest): Promise<PredictResponse> {
   const res = await fetch(`${BASE}/predict`, {
     method: 'POST',
@@ -66,6 +79,12 @@ export async function predict(body: PredictRequest): Promise<PredictResponse> {
 
 export async function getDriftStatus(): Promise<DriftStatusResponse> {
   const res = await fetch(`${BASE}/drift-status`)
+  if (!res.ok) throw new Error(await res.text())
+  return res.json()
+}
+
+export async function getRetrainHistory(limit = 20): Promise<RetrainRunResponse[]> {
+  const res = await fetch(`${BASE}/retrain-history?limit=${limit}`)
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }

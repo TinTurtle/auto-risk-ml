@@ -1,5 +1,5 @@
 """Pydantic models for API request/response. Feature set must match baseline (notebooks/test.ipynb)."""
-from typing import Optional
+from typing import Optional, Any
 from pydantic import BaseModel
 
 
@@ -59,4 +59,17 @@ class DriftStatusResponse(BaseModel):
     max_psi: Optional[float] = None
     severity: Optional[str] = None
     window_size: Optional[int] = None
+    created_at: Optional[str] = None
+
+
+class RetrainRunResponse(BaseModel):
+    id: int
+    drift_max_psi: Optional[float] = None
+    drift_severity: Optional[str] = None
+    status: Optional[str] = None
+    promoted: Optional[bool] = None
+    old_checkpoint: Optional[str] = None
+    new_checkpoint: Optional[str] = None
+    metrics: Optional[Any] = None
+    error: Optional[str] = None
     created_at: Optional[str] = None

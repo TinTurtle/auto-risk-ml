@@ -1,12 +1,12 @@
 """FastAPI app: predict, health, drift-status. Uses shared preprocessing and production model."""
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, List
 
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
-from api.schemas import PredictRequest, PredictResponse, HealthResponse, DriftStatusResponse
+from api.schemas import PredictRequest, PredictResponse, HealthResponse, DriftStatusResponse, RetrainRunResponse
 from api.deps import get_config, load_production_model, get_preprocessors_dir, get_db
 from api.services import predict_and_log
 
@@ -15,6 +15,8 @@ from api.services import predict_and_log
 async def lifespan(app: FastAPI):
     """Load model and preprocessors at startup."""
     try:
+        from db.session import init_db
+        init_db()
         app.state.model = load_production_model()
         app.state.preprocessors_dir = get_preprocessors_dir()
         app.state.model_version = "v0"
@@ -80,3 +82,40 @@ def drift_status(db: Session = Depends(get_db)):
         window_size=row.window_size,
         created_at=row.created_at.isoformat() if row.created_at else None,
     )
+
+
+@app.get("/retrain-history", response_model=List[RetrainRunResponse])
+def retrain_history(limit: int = 20, db: Session = Depends(get_db)):
+    """Recent retraining runs and promotion outcomes."""
+    import json
+    from db.models import RetrainRun
+
+    rows = (
+        db.query(RetrainRun)
+        .order_by(RetrainRun.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    results: List[RetrainRunResponse] = []
+    for r in rows:
+        metrics = None
+        if r.metrics_json:
+            try:
+                metrics = json.loads(r.metrics_json)
+            except Exception:
+                metrics = None
+        results.append(
+            RetrainRunResponse(
+                id=r.id,
+                drift_max_psi=r.drift_max_psi,
+                drift_severity=r.drift_severity,
+                status=r.status,
+                promoted=r.promoted,
+                old_checkpoint=r.old_checkpoint,
+                new_checkpoint=r.new_checkpoint,
+                metrics=metrics,
+                error=r.error,
+                created_at=r.created_at.isoformat() if r.created_at else None,
+            )
+        )
+    return results

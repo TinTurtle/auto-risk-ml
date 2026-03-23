@@ -1,6 +1,6 @@
 """SQLAlchemy models for SQLite: requests, predictions, drift_metrics."""
 from datetime import datetime
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text, Boolean
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
@@ -35,4 +35,28 @@ class DriftMetric(Base):
     max_psi = Column(Float, nullable=False)
     severity = Column(String(32), nullable=True)  # no_drift, moderate_drift, significant_drift
     window_size = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class RetrainRun(Base):
+    """History of automated retraining runs and promotion decisions."""
+    __tablename__ = "retrain_runs"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    drift_max_psi = Column(Float, nullable=True)
+    drift_severity = Column(String(32), nullable=True)
+    status = Column(String(32), nullable=True)  # success, failed, skipped
+    promoted = Column(Boolean, nullable=True)
+    old_checkpoint = Column(String(256), nullable=True)
+    new_checkpoint = Column(String(256), nullable=True)
+    metrics_json = Column(Text, nullable=True)
+    error = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class RequestOutcome(Base):
+    """Labeled outcomes for prior requests (used to retrain with fresh data)."""
+    __tablename__ = "request_outcomes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    request_id = Column(Integer, ForeignKey("requests.id"), nullable=False, index=True)
+    risk_score = Column(Float, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
