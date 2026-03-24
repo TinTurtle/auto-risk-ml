@@ -59,7 +59,15 @@ class DriftStatusResponse(BaseModel):
     max_psi: Optional[float] = None
     severity: Optional[str] = None
     window_size: Optional[int] = None
+    request_count: Optional[int] = None
+    window_start: Optional[str] = None
+    window_end: Optional[str] = None
+    cohort_id: Optional[str] = None
+    labeled_cohort_size: Optional[int] = None
+    min_labeled_cohort_size: Optional[int] = None
+    cohort_status: Optional[str] = None
     created_at: Optional[str] = None
+    updated_at: Optional[str] = None
 
 
 class RetrainRunResponse(BaseModel):
@@ -70,6 +78,12 @@ class RetrainRunResponse(BaseModel):
     promoted: Optional[bool] = None
     old_checkpoint: Optional[str] = None
     new_checkpoint: Optional[str] = None
+    cohort_id: Optional[str] = None
+    cohort_size: Optional[int] = None
+    cohort_weight: Optional[float] = None
+    max_psi_at_trigger: Optional[float] = None
+    mlflow_run_id: Optional[str] = None
+    mlflow_model_version: Optional[str] = None
     metrics: Optional[Any] = None
     error: Optional[str] = None
     created_at: Optional[str] = None

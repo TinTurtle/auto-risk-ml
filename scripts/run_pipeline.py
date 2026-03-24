@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Entrypoint: full pipeline — drift check -> decide -> retrain -> evaluate -> promote."""
-import json
+"""Entrypoint: orchestrate drift detection + cohort retrain when labels exist."""
+import argparse
 import os
 import subprocess
 import sys
@@ -12,14 +12,12 @@ sys.path.insert(0, str(ROOT))
 import yaml
 from src.utils.logger import get_logger
 from db.session import SessionLocal, init_db
-from db.models import DriftMetric, Request, RequestOutcome
+from db.models import DriftMetric
 
 logger = get_logger(__name__)
 
-DRIFT_SUMMARY_PATH = ROOT / "outputs" / "sliding_window_drift.json"
-DEFAULT_AUG_TRAIN = ROOT / "data" / "train_augmented.csv"
-DEFAULT_OTV_RECENT = ROOT / "data" / "otv_recent.csv"
-MIN_LABELED_OUTCOMES = int(os.environ.get("MIN_LABELED_OUTCOMES", "200"))
+DRIFT_CHECK_SCRIPT = ROOT / "scripts" / "run_drift_check.py"
+RETRAIN_SCRIPT = ROOT / "scripts" / "run_retrain.py"
 
 
 def _load_config() -> dict:
@@ -31,18 +29,19 @@ def _load_config() -> dict:
 
 
 def _run_drift_check() -> None:
-    from scripts.run_drift_check import main as drift_main
-    drift_main()
+    subprocess.run([sys.executable, str(DRIFT_CHECK_SCRIPT)], cwd=ROOT, check=True)
 
 
-def _read_summary(path: Path) -> dict | None:
+def _read_drift_status(path: Path) -> dict | None:
     if not path.exists():
         return None
     try:
+        import json
+
         with open(path) as f:
             return json.load(f)
-    except Exception as e:
-        logger.warning("Failed to read drift summary: %s", e)
+    except Exception as exc:
+        logger.warning("Failed to read drift status %s: %s", path, exc)
         return None
 
 
@@ -57,155 +56,100 @@ def _get_latest_drift_from_db() -> dict | None:
             "max_psi": row.max_psi,
             "severity": row.severity,
             "window_size": row.window_size,
-            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "request_count": row.request_count,
+            "window_start": row.window_start.isoformat() if row.window_start else None,
+            "window_end": row.window_end.isoformat() if row.window_end else None,
+            "cohort_id": row.cohort_id,
+            "updated_at": row.created_at.isoformat() if row.created_at else None,
         }
     finally:
         db.close()
 
 
-def _get_request_count() -> int:
-    init_db()
-    db = SessionLocal()
-    try:
-        return db.query(Request).count()
-    finally:
-        db.close()
+def _count_csv_rows(path: Path) -> int:
+    if not path.exists():
+        return 0
+    with path.open() as f:
+        header = next(f, None)
+        if header is None:
+            return 0
+        return sum(1 for _ in f)
 
 
-def _get_outcome_count() -> int:
-    init_db()
-    db = SessionLocal()
-    try:
-        return db.query(RequestOutcome).count()
-    finally:
-        db.close()
-
-
-def _run_retrain(
-    max_psi: float | None,
-    severity: str | None,
-    train_override: str | None,
-    otv_override: str | None,
-) -> None:
+def _run_retrain(env_extra: dict[str, object]) -> None:
     env = {**os.environ, "PYTHONPATH": str(ROOT)}
-    if max_psi is not None:
-        env["DRIFT_MAX_PSI"] = str(max_psi)
-    if severity:
-        env["DRIFT_SEVERITY"] = severity
-    if train_override:
-        env["TRAIN_CSV_OVERRIDE"] = train_override
-    if otv_override:
-        env["OTV_CSV_OVERRIDE"] = otv_override
-    subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "run_retrain.py")],
-        cwd=ROOT,
-        env=env,
-        check=True,
-    )
+    for key, value in env_extra.items():
+        if value is None:
+            continue
+        env[key] = str(value)
+    subprocess.run([sys.executable, str(RETRAIN_SCRIPT)], cwd=ROOT, env=env, check=True)
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Run drift check and retraining controller.")
+    parser.add_argument("--skip-drift-check", action="store_true", help="Skip running run_drift_check.py if it ran externally.")
+    args = parser.parse_args(argv)
+
     config = _load_config()
     drift_cfg = config.get("drift", {})
+    cohort_cfg = config.get("cohort", {})
+    pipeline_cfg = config.get("pipeline", {})
 
-    psi_threshold = drift_cfg.get("psi_threshold", 0.2)
-    min_samples = drift_cfg.get("min_samples_before_drift", 100)
+    status_path = Path(pipeline_cfg.get("drift_status_path", "outputs/drift_status.json"))
 
-    _run_drift_check()
+    if not args.skip_drift_check:
+        _run_drift_check()
 
-    request_count = _get_request_count()
-    if request_count < min_samples:
-        logger.info("Drift cannot be evaluated yet: request_count=%d < %d.", request_count, min_samples)
+    status = _read_drift_status(status_path)
+    if status is None:
+        status = _get_latest_drift_from_db()
+    if status is None:
+        logger.info("No drift status available yet; skipping retrain.")
         return 0
 
-    summary = _read_summary(DRIFT_SUMMARY_PATH)
-    max_psi = None
-    severity = None
-    if summary and summary.get("max_psi") is not None:
-        max_psi = summary.get("max_psi")
-        severity = summary.get("severity")
-        logger.info("Drift summary: max_psi=%.4f severity=%s", max_psi, severity)
-    else:
-        latest = _get_latest_drift_from_db()
-        if latest:
-            max_psi = latest.get("max_psi")
-            severity = latest.get("severity")
-            logger.info("Drift from DB: max_psi=%.4f severity=%s", max_psi, severity)
+    severity = status.get("severity") or "none"
+    max_psi = status.get("max_psi")
+    logger.info(
+        "Drift status severity=%s max_psi=%s requests=%s window=[%s→%s]",
+        severity,
+        max_psi,
+        status.get("request_count"),
+        status.get("window_start"),
+        status.get("window_end"),
+    )
 
-    if max_psi is None:
-        logger.info("No drift metrics available; skipping retrain.")
+    if severity != "significant":
+        logger.info("No significant drift detected; skipping retrain.")
         return 0
 
-    if severity and severity != "significant_drift":
-        logger.info("No significant drift; skipping retrain. severity=%s max_psi=%.4f", severity, max_psi)
-        return 0
+    min_labeled = int(cohort_cfg.get("min_labeled_cohort_size", 500))
+    cohort_csv = Path(cohort_cfg.get("drifted_cohort_csv", "data/drifted_cohort_labeled.csv"))
+    labeled_size = _count_csv_rows(cohort_csv)
+    logger.info("Drifted cohort %s contains %d labeled rows (target %d)", cohort_csv, labeled_size, min_labeled)
 
-    if max_psi < psi_threshold and severity is None:
-        logger.info("No significant drift; skipping retrain. max_psi=%.4f threshold=%.2f", max_psi, psi_threshold)
-        return 0
-
-    logger.info("Significant drift; triggering retrain. max_psi=%.4f severity=%s", max_psi, severity)
-
-    outcome_count = _get_outcome_count()
-    if outcome_count < MIN_LABELED_OUTCOMES:
+    if labeled_size < min_labeled:
         logger.info(
-            "Not enough labeled outcomes to retrain: %d < %d. Skipping retrain.",
-            outcome_count,
-            MIN_LABELED_OUTCOMES,
+            "Drift detected but insufficient labeled outcomes: %d < %d; deferring retrain.",
+            labeled_size,
+            min_labeled,
         )
         return 0
 
-    # Build augmented training data from labeled outcomes (requests + outcomes)
-    build_result = subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "scripts" / "build_training_from_outcomes.py"),
-            "--output",
-            str(DEFAULT_AUG_TRAIN),
-        ],
-        cwd=ROOT,
-        env={**os.environ, "PYTHONPATH": str(ROOT)},
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if build_result.returncode != 0:
-        logger.warning(
-            "Failed to build augmented training data. stdout=%s stderr=%s",
-            build_result.stdout.strip(),
-            build_result.stderr.strip(),
-        )
-        return 0
-    if not DEFAULT_AUG_TRAIN.exists():
-        logger.info("No augmented training data produced; skipping retrain.")
-        return 0
+    env_extra = {
+        "DRIFT_MAX_PSI": max_psi,
+        "DRIFT_SEVERITY": severity,
+        "COHORT_ID": status.get("cohort_id", ""),
+        "DRIFTED_COHORT_CSV": cohort_csv,
+        "COHORT_SAMPLE_WEIGHT": cohort_cfg.get("cohort_weight", 1.0),
+        "COHORT_SIZE": labeled_size,
+    }
 
-    # Build recent OTV set from latest labeled outcomes
-    otv_result = subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "scripts" / "build_otv_from_outcomes.py"),
-            "--output",
-            str(DEFAULT_OTV_RECENT),
-        ],
-        cwd=ROOT,
-        env={**os.environ, "PYTHONPATH": str(ROOT)},
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if otv_result.returncode != 0:
-        logger.warning(
-            "Failed to build recent OTV. stdout=%s stderr=%s",
-            otv_result.stdout.strip(),
-            otv_result.stderr.strip(),
-        )
-        return 0
-    if not DEFAULT_OTV_RECENT.exists():
-        logger.info("No recent OTV data produced; skipping retrain.")
-        return 0
+    try:
+        _run_retrain(env_extra)
+    except subprocess.CalledProcessError as exc:
+        logger.exception("Retraining job failed: %s", exc)
+        return 1
 
-    _run_retrain(max_psi, severity, str(DEFAULT_AUG_TRAIN), str(DEFAULT_OTV_RECENT))
     return 0
 
 

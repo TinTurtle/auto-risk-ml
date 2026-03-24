@@ -4,8 +4,11 @@ from typing import Any, Generator, Optional
 
 import pandas as pd
 
+from src.utils.logger import get_logger
+
 # Project root
 ROOT = Path(__file__).resolve().parents[1]
+logger = get_logger(__name__)
 
 
 def get_config() -> dict:
@@ -24,9 +27,26 @@ def get_preprocessors_dir() -> Path:
 
 
 def load_production_model():
-    """Load current production LightGBM model from checkpoint."""
+    """Load current production LightGBM model, preferring MLflow registry if configured."""
     import pickle
+
     cfg = get_config()
+    mlflow_cfg = cfg.get("mlflow", {})
+    registry_name = mlflow_cfg.get("model_registry_name")
+    if registry_name:
+        try:
+            import mlflow
+
+            from mlflow.sklearn import load_model as mlflow_load_model
+
+            if mlflow_cfg.get("tracking_uri"):
+                mlflow.set_tracking_uri(mlflow_cfg["tracking_uri"])
+            stage = mlflow_cfg.get("production_stage", "Production")
+            model_uri = f"models:/{registry_name}/{stage}"
+            return mlflow_load_model(model_uri)
+        except Exception as exc:
+            logger.warning("MLflow registry load failed: %s", exc)
+
     model_cfg = cfg.get("model", {})
     ckpt = model_cfg.get("production_checkpoint", "outputs/checkpoints/lightgbm_v0.pkl")
     path = ROOT / ckpt if not Path(ckpt).is_absolute() else Path(ckpt)

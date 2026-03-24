@@ -51,7 +51,15 @@ export interface DriftStatusResponse {
   max_psi?: number
   severity?: string
   window_size?: number
+  request_count?: number
+  window_start?: string
+  window_end?: string
+  cohort_id?: string
+  labeled_cohort_size?: number
+  min_labeled_cohort_size?: number
+  cohort_status?: string
   created_at?: string
+  updated_at?: string
 }
 
 export interface RetrainRunResponse {
@@ -62,6 +70,12 @@ export interface RetrainRunResponse {
   promoted?: boolean
   old_checkpoint?: string
   new_checkpoint?: string
+  cohort_id?: string
+  cohort_size?: number
+  cohort_weight?: number
+  max_psi_at_trigger?: number
+  mlflow_run_id?: string
+  mlflow_model_version?: string
   metrics?: any
   error?: string
   created_at?: string
@@ -87,4 +101,13 @@ export async function getRetrainHistory(limit = 20): Promise<RetrainRunResponse[
   const res = await fetch(`${BASE}/retrain-history?limit=${limit}`)
   if (!res.ok) throw new Error(await res.text())
   return res.json()
+}
+
+export async function resetRuntimeState(): Promise<void> {
+  const res = await fetch(`${BASE}/admin/reset-runtime?confirm=true`, {
+    method: 'POST',
+  })
+  if (!res.ok) {
+    throw new Error(await res.text())
+  }
 }

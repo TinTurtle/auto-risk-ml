@@ -27,6 +27,16 @@ drift:
   window_confirmations: 3
   critical_features: []  # empty = use all features for max PSI
 
+cohort:
+  min_labeled_cohort_size: 500
+  drifted_cohort_csv: "data/drifted_cohort_labeled.csv"
+  label_source_csv: "data/recent_outcomes.csv"
+  cohort_weight: 2.0
+  id_prefix: "drift"
+
+pipeline:
+  drift_status_path: "outputs/drift_status.json"
+
 paths:
   train_csv: "data/train.csv"
   otv_csv: "data/otv.csv"
@@ -35,13 +45,15 @@ paths:
   preprocessors_dir: "."  # project root: one_hot_encoder.pkl, ordinal_encoder.pkl, standardscaler.pkl
 
 mlflow:
-  experiment_name: "credit_risk"
-  model_name: "credit_risk_lgb"
+  experiment_name: "autoriskml_credit_risk"
   tracking_uri: "mlruns"
+  model_registry_name: "autoriskml_riskscore_lgbm"
+  production_stage: "Production"
 
 api:
   host: "0.0.0.0"
   port: 8000
+  enable_admin_endpoints: false
 
 db:
   url: "sqlite:///db/app.db"

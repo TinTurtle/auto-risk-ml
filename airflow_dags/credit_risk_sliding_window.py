@@ -29,10 +29,16 @@ with DAG(
         env={**os.environ, "PYTHONPATH": PROJECT_ROOT},
     )
 
-    run_pipeline = BashOperator(
-        task_id="run_pipeline",
-        bash_command=f"cd {PROJECT_ROOT} && PYTHONPATH={PYTHONPATH} python3 scripts/run_pipeline.py",
+    run_drift_check = BashOperator(
+        task_id="run_drift_check",
+        bash_command=f"cd {PROJECT_ROOT} && PYTHONPATH={PYTHONPATH} python3 scripts/run_drift_check.py",
         env={**os.environ, "PYTHONPATH": PROJECT_ROOT},
     )
 
-    fill_request_window >> run_pipeline
+    run_pipeline = BashOperator(
+        task_id="run_pipeline",
+        bash_command=f"cd {PROJECT_ROOT} && PYTHONPATH={PYTHONPATH} python3 scripts/run_pipeline.py --skip-drift-check",
+        env={**os.environ, "PYTHONPATH": PROJECT_ROOT},
+    )
+
+    fill_request_window >> run_drift_check >> run_pipeline

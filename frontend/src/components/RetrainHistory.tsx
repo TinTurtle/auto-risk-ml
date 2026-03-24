@@ -62,6 +62,19 @@ export function RetrainHistory() {
                     <div className="font-mono">
                       {run.drift_severity ?? '—'} | PSI {formatMetric(run.drift_max_psi)}
                     </div>
+                    {run.max_psi_at_trigger != null && (
+                      <p className="text-xs text-slate-500">Triggered at PSI {run.max_psi_at_trigger.toFixed(4)}</p>
+                    )}
+                    {run.cohort_id && (
+                      <p className="text-xs text-slate-500">Cohort {run.cohort_id}</p>
+                    )}
+                    {run.cohort_size != null && (
+                      <p className="text-xs text-slate-500">{run.cohort_size} labeled samples</p>
+                    )}
+                    {run.mlflow_run_id && <p className="text-xs text-slate-500">MLflow run {run.mlflow_run_id}</p>}
+                    {run.mlflow_model_version && (
+                      <p className="text-xs text-slate-500">Registered v{run.mlflow_model_version}</p>
+                    )}
                   </div>
                   <div>
                     <div className="text-xs text-slate-500">Metrics (RMSE)</div>

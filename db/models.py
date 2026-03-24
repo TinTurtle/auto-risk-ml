@@ -12,6 +12,7 @@ class Request(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     payload = Column(Text, nullable=True)  # JSON string of feature dict
     created_at = Column(DateTime, default=datetime.utcnow)
+    cohort_id = Column(String(64), nullable=True, index=True)
     predictions = relationship("Prediction", back_populates="request")
 
 
@@ -35,6 +36,10 @@ class DriftMetric(Base):
     max_psi = Column(Float, nullable=False)
     severity = Column(String(32), nullable=True)  # no_drift, moderate_drift, significant_drift
     window_size = Column(Integer, nullable=True)
+    request_count = Column(Integer, nullable=True)
+    window_start = Column(DateTime, nullable=True)
+    window_end = Column(DateTime, nullable=True)
+    cohort_id = Column(String(64), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
@@ -48,6 +53,12 @@ class RetrainRun(Base):
     promoted = Column(Boolean, nullable=True)
     old_checkpoint = Column(String(256), nullable=True)
     new_checkpoint = Column(String(256), nullable=True)
+    cohort_id = Column(String(64), nullable=True)
+    cohort_size = Column(Integer, nullable=True)
+    cohort_weight = Column(Float, nullable=True)
+    max_psi_at_trigger = Column(Float, nullable=True)
+    mlflow_run_id = Column(String(128), nullable=True)
+    mlflow_model_version = Column(String(64), nullable=True)
     metrics_json = Column(Text, nullable=True)
     error = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
